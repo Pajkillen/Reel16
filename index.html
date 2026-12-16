@@ -1,0 +1,1313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reel16</title>
+<meta name="claude:search" content="A 16mm cartridge film camera that runs in the browser. You load a virtual roll with a film stock and frame rate, film takes with the phone's front camera, then develop the whole roll into one MP4 by simulating exposure, emulsion, development and printing. Dark camera-body interface with a live graded viewfinder and footage counter. Also known as a Super 8 or Bolex style film emulation app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#141312;--panel:#1f1d1b;--line:#38332e;--ink:#f1ebe0;--dim:#a8a093;--acc:#e8412c;--cream:#ece4d2}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--cream);outline-offset:2px}
+.wrap{max-width:560px;margin:0 auto;padding:12px 16px 40px}
+.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:4px 0 12px}
+.brand{display:flex;align-items:center;gap:10px}
+.home{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;flex:none}
+.top h1{margin:0;font:700 34px/1.05 "Barlow Condensed",sans-serif}
+.top p{margin:2px 0 0;color:var(--dim);font-size:14px}
+.ctr{text-align:right;flex:none}
+.ctr b{white-space:nowrap}
+.ctr b{display:block;font:700 34px/1 "Barlow Condensed",sans-serif;color:var(--acc)}
+.bar{width:110px;height:6px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden;margin-left:auto}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+</style>
+<header class="top">
+  <div class="brand"><button class="home" id="bHome" aria-label="Home: back to the camera"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button><div><h1>Reel16</h1><p id="sub">No roll loaded</p></div></div>
+  <div class="ctr" aria-live="polite"><b class="num" id="feet">000 FT</b><div class="bar"><i id="fill"></i></div></div>
+</header>
+
+<style>
+.vf{position:relative;aspect-ratio:1440/1968;background:#000;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.vf canvas{display:block;width:100%;height:100%}
+.badges{position:absolute;top:10px;left:10px;display:flex;gap:6px;flex-wrap:wrap}
+.badges span{font:600 13px/1 "Barlow Condensed",sans-serif;background:rgba(0,0,0,.6);padding:5px 7px;border-radius:4px}
+.vf video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+.vf{touch-action:none}
+.hint{position:absolute;left:12px;right:12px;bottom:12px;font-size:14px;color:var(--cream);background:rgba(0,0,0,.55);padding:8px 10px;border-radius:6px}
+</style>
+<div class="vf" id="vf"><canvas id="view" aria-label="Viewfinder with live film look"></canvas>
+  <video id="live" muted playsinline autoplay></video>
+  <div class="badges" id="badges"></div>
+  <div class="hint" id="hint">Test card. Film a take to see it through the stock.</div>
+</div>
+
+<p class="note" id="camNote" hidden></p>
+<style>
+.dials{display:grid;gap:2px;margin:12px 0 0}
+.dial{display:grid;grid-template-columns:4.2em minmax(0,1fr) 3.2em;align-items:center;gap:10px;min-height:48px}
+.dial span{font:600 17px "Barlow Condensed",sans-serif;color:var(--dim)}
+.dial output{font:700 20px "Barlow Condensed",sans-serif;text-align:right}
+.dial input{-webkit-appearance:none;appearance:none;height:40px;border-radius:8px;background:repeating-linear-gradient(90deg,#5a534b 0 2px,transparent 2px 12px) center/100% 14px no-repeat,#1c1a18;border:1px solid var(--line)}
+.dial input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:38px;border-radius:6px;background:var(--cream);box-shadow:inset 0 0 0 9px var(--cream),inset 0 0 0 11px var(--acc)}
+.dial input::-moz-range-thumb{width:26px;height:38px;border-radius:6px;background:var(--cream);border:0}
+</style>
+<div class="dials" id="dials">
+  <label class="dial"><span>Zoom</span><input type="range" id="zoom" min="1" max="4" step="0.01" value="1"><output class="num" id="zoomO">1.0×</output></label>
+  <label class="dial"><span>Light</span><input type="range" id="light" min="-2" max="2" step="0.05" value="0"><output class="num" id="lightO">0.0</output></label>
+</div>
+<style>
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.chip{min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--panel);font-weight:500}
+.chip[aria-pressed=true]{border-color:var(--acc);color:#fff;background:#3a1c17}
+.chip:disabled{opacity:.35}
+</style>
+<div class="opts" id="opts">
+  <button class="chip" id="oFlip" aria-label="Switch between front and back camera">Front camera</button>
+  <button class="chip" id="oMirror" aria-pressed="false">Mirror</button>
+  <button class="chip" id="oSlow" aria-pressed="false">¼× slow motion</button>
+  <button class="chip" id="oClean" aria-pressed="false">Clean monitor</button>
+  <button class="chip" id="oTune" aria-expanded="false">Tuning</button>
+</div>
+
+<style>
+.shoot{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;margin:8px 0 18px}
+.side{min-height:64px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;color:var(--dim)}
+.side b{font:700 24px/1 "Barlow Condensed",sans-serif;color:var(--ink)}
+.side:disabled{opacity:.35}
+.shutter{width:84px;height:84px;border-radius:50%;border:4px solid var(--cream);display:grid;place-items:center;cursor:pointer;position:relative}
+.shutter::after{content:"";width:62px;height:62px;border-radius:50%;background:var(--acc);transition:transform .15s}
+.shutter:active::after{transform:scale(.9)}
+.shutter{background:none;padding:0}
+.shutter.rec::after{width:34px;height:34px;border-radius:7px}
+.shutter:disabled{opacity:.35}
+.lib{display:block;text-align:center;font-size:14px;color:var(--dim);margin-top:-8px}
+.lib label{text-decoration:underline;cursor:pointer;padding:10px}
+.lib input{position:absolute;width:1px;height:1px;opacity:0}
+</style>
+<div class="shoot">
+  <button class="side" id="bDiscard" disabled><b class="num" id="takes">0</b><span id="takesL">takes</span></button>
+  <button class="shutter" id="shut" aria-label="Start filming"></button>
+  <input type="file" id="cam" accept="video/*" capture="environment" hidden>
+  <button class="side" id="bDev" disabled><b>▶</b><span>Develop</span></button>
+</div>
+<p class="lib"><label for="libIn">or add a video from your library</label><input type="file" id="libIn" accept="video/*"></p>
+
+<style>
+.strip{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scroll-snap-type:x mandatory}
+.strip figure{margin:0;flex:none;width:78px;scroll-snap-align:start}
+.strip img{width:78px;height:104px;object-fit:cover;border-radius:4px;border:1px solid var(--line);display:block;background:#000}
+.strip figcaption{font:500 13px/1.3 "Barlow Condensed",sans-serif;color:var(--dim)}
+h2{font:700 22px/1.1 "Barlow Condensed",sans-serif;margin:18px 0 8px}
+</style>
+<section id="reel" hidden><h2>On this roll</h2><div class="strip" id="strip"></div></section>
+
+<style>
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.rng{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3em;align-items:center;gap:10px;min-height:44px}
+.rng output{font:600 15px "Barlow Condensed",sans-serif;text-align:right}
+input[type=range]{width:100%;accent-color:var(--acc);height:44px}
+.ghost{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:transparent}
+</style>
+<section class="panel" id="tune" hidden>
+  <h2 style="margin-top:0">Tuning</h2>
+  <div id="sliders"></div>
+  <button class="ghost" id="tReset">Reset</button>
+</section>
+
+<style>
+.stocks{display:grid;gap:8px}
+.stock{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;text-align:left;padding:12px;border-radius:10px;border:1px solid var(--line);background:#191816;min-height:44px}
+.stock[aria-pressed=true]{border-color:var(--acc);background:#2a1714}
+.sw{grid-row:span 2;width:30px;height:40px;border-radius:3px}
+.stock b{font-weight:600}.stock small{color:var(--dim);font-size:14px;line-height:1.35}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+.lbl{font-weight:600;margin:14px 0 4px}
+.note{color:var(--dim);font-size:14px;margin:4px 0}
+.go{width:100%;min-height:52px;border:0;border-radius:10px;background:var(--acc);color:#fff;font-weight:600;font-size:18px;margin-top:16px}
+.go:disabled{opacity:.4}
+</style>
+<section class="panel" id="load" hidden>
+  <h2 style="margin-top:0">Load a roll</h2>
+  <p class="note" id="loadNote" hidden></p>
+  <div class="lbl" style="margin-top:4px">Presets</div><div class="seg" id="sPreset"></div><p class="note" id="presetNote" hidden></p>
+  <div class="lbl">Film stock</div>
+  <div class="stocks" id="stocks"></div>
+  <div class="lbl">Mode</div><div class="seg" id="sMode"></div><p class="note" id="modeNote"></p>
+  <div class="lbl">Format</div><div class="seg" id="sFmt"></div><p class="note" id="fmtNote"></p>
+  <div class="lbl">Camera</div><div class="seg" id="sCam"></div>
+  <div class="lbl">Frame rate</div><div class="seg" id="sFps"></div>
+  <div id="orientBox"><div class="lbl">Orientation</div><div class="seg" id="sOrient"></div></div>
+  <div class="lbl">Roll length</div><div class="seg" id="sLen"></div><p class="note" id="lenNote"></p>
+  <button class="go" id="bLoad">Load cartridge</button>
+  <button class="ghost" id="bBackCam" style="width:100%;margin-top:8px" hidden>Back to camera</button>
+</section>
+
+<style>
+#dev video,#reelCv{width:100%;border-radius:8px;background:#000;display:block;margin:10px 0}
+.pctl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+.pctl input{accent-color:var(--acc);height:44px}
+.fsbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+#player.fs{position:fixed;inset:0;z-index:30;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:max(8px,env(safe-area-inset-top)) 12px max(10px,env(safe-area-inset-bottom))}
+#player.fs #reelCv,#player.fs video{width:auto;max-width:none;margin:0;border-radius:0;flex:none}
+#player.fs .pctl,#player.fs .fsbar{width:min(100%,720px)}
+#player.fs .ghost{background:rgba(30,28,26,.85)}
+body.locked{overflow:hidden}
+.prog{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:12px 0 6px}
+.prog i{display:block;height:100%;width:0;background:var(--acc)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.trow{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.trow img{width:44px;height:58px;object-fit:cover;border-radius:3px;background:#000}
+.trow b{font-weight:600}.trow small{display:block;color:var(--dim);font-size:13px}
+.trow .ghost{padding:0 12px}
+</style>
+<section class="panel" id="dev" hidden>
+  <h2 style="margin-top:0" id="devTitle">Developing…</h2>
+  <div class="prog"><i id="devFill"></i></div>
+  <p class="note num" id="devText">0%</p>
+  <div id="player" hidden>
+    <canvas id="reelCv" aria-label="Developed reel"></canvas>
+    <video id="result" controls playsinline hidden></video>
+    <div class="pctl"><button class="ghost" id="bPlay">Play</button><input type="range" id="scrub" min="0" max="1" step="0.001" value="0" aria-label="Position in reel"><span class="num" id="ptime">0:00</span></div>
+    <div class="fsbar"><button class="ghost" id="bFs">Fullscreen</button><button class="ghost" id="bRot" hidden>Rotate</button><button class="ghost" id="bFsExit" hidden>Exit</button></div>
+  </div>
+  <div id="takeList" hidden><h2>Takes</h2><div id="takeRows"></div></div>
+  <div class="acts">
+    <button class="go" id="bSave" hidden>Save full reel</button>
+    <button class="ghost" id="bCancel">Cancel</button>
+    <button class="ghost" id="bNew" hidden>Load a new roll</button>
+    <button class="ghost" id="bBack" hidden>Back to camera</button>
+  </div>
+  <p class="note" id="devNote">Keep this page open and on screen while the roll develops.</p>
+</section>
+
+<style>
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#2b2825;border:1px solid var(--line);padding:10px 14px;border-radius:10px;max-width:min(92vw,520px);font-size:15px;z-index:9}
+footer{color:var(--dim);font-size:14px;margin-top:24px}
+</style>
+<div class="toast" id="toast" role="status" hidden></div>
+<footer>Everything runs on this device: takes are stored in this browser only and are never uploaded.</footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+
+// ---------- Film stocks: physical parameters, not looks ----------
+// mode 0 colour negative (printed), 1 colour reversal, 2 B&W negative (printed), 3 B&W reversal.
+// spec: layer spectral-sensitivity overlap (rows = red/green/blue-sensitive layers).
+// dmin/drange/gam/x0: characteristic curve (density vs log10 exposure, 0 = 18% grey).
+// ii: interlayer (DIR) effect. gum: dye-cloud size in micrometres. rms: diffuse RMS granularity (x1000, 48 µm
+// aperture, net D 1.0); gsig = rms/1000 * 24√π / gum / √1.1 is the density spread per dye cloud that reproduces it.
+// hal: share of light reflected back from the base into each layer (halation).
+const S = (name, blurb, sw, p) => ({name, blurb, sw, ...p});
+const STOCKS = {
+  t200: S('Tungsten 200T', 'Fast colour negative. Coarser grain, long highlight latitude, printed to positive.', 'linear-gradient(#e0913d,#7a2e1c)',
+    {mode: 0, spec: [[.90,.10,0],[.07,.86,.07],[0,.12,.88]], dmin: .15, drange: 2.6, gam: [.60,.62,.66], x0: .55, ii: .28, gsig: .0162, gum: 15, rms: 6, hal: [.06,.02,.004]}),
+  d50: S('Daylight 50D', 'Slow colour negative. Very fine grain, clean colour, printed to positive.', 'linear-gradient(#f2c84b,#2f6f9e)',
+    {mode: 0, spec: [[.92,.08,0],[.05,.90,.05],[0,.09,.91]], dmin: .12, drange: 2.6, gam: [.62,.63,.66], x0: .55, ii: .30, gsig: .0122, gum: 10, rms: 3, hal: [.04,.012,.003]}),
+  r64: S('Colour Reversal 64', 'Slide film: the camera original is the positive. High contrast, narrow latitude.', 'linear-gradient(#d8352a,#e9b93c)',
+    {mode: 1, spec: [[.96,.04,0],[.03,.94,.03],[0,.05,.95]], dmin: .12, drange: 3.3, gam: [1.7,1.7,1.7], ii: .22, gsig: .0365, gum: 10, rms: 9, hal: [.03,.01,.003]}),
+  bw250: S('B&W Negative 250', 'Panchromatic negative printed to B&W positive. Gritty grain, soft toe.', 'linear-gradient(#bbb,#333)',
+    {mode: 2, spec: [[.25,.62,.13],[.25,.62,.13],[.25,.62,.13]], dmin: .22, drange: 2.4, gam: [.65,.65,.65], x0: .55, ii: 0, gsig: .0361, gum: 18, rms: 16, hal: [.07,.07,.07]}),
+  bw100: S('B&W Reversal 100', 'B&W reversal original. Bright, hard contrast, finer grain.', 'linear-gradient(#fff,#000)',
+    {mode: 3, spec: [[.30,.60,.10],[.30,.60,.10],[.30,.60,.10]], dmin: .10, drange: 3.2, gam: [1.9,1.9,1.9], ii: 0, gsig: .0338, gum: 12, rms: 10, hal: [.035,.035,.035]}),
+};
+const PRINT = {pg: 2.5, pdmin: .06, prange: 3.5, target: .75};  // print film; mid grey prints at density 0.75
+// Camera apertures. Long side of the output is resolved at the same pixel count for both,
+// so the smaller Super 8 frame shows proportionally larger grain, softness and halation.
+const FORMATS = {
+  s16: {t: '16mm', gate: 10.26, aspect: 10.26 / 7.49, fpf: 40, weave: 1, out: [1440, 1968],
+        note: '16mm aperture 10.26 × 7.49 mm, 40 frames per foot.'},
+  // Anamorphic 4-perf: 21.95 x 18.6 mm negative, squeezed 2x by the lens, shown at 2.39:1.
+  // Grain/MTF scale follows the 18.6 mm frame height (long-side equivalent 18.6 x 2.39 = 44.5 mm).
+  s35: {t: '35mm scope', gate: 44.5, aspect: 2.39, fpf: 16, weave: .35, out: [1200, 2864], land: true,
+        note: 'Anamorphic 35mm, 2.39:1 widescreen. The negative is about four times the area of 16mm, so grain is very fine and the image sharp; pin-registered studio cameras hold the frame almost perfectly still. Hold the phone sideways.'},
+  s8:  {t: 'Super 8', gate: 5.79, aspect: 5.79 / 4.01, fpf: 72, weave: 1.8, out: [1440, 2080],
+        note: 'Super 8 aperture 5.79 × 4.01 mm, 72 frames per foot. About a third of the 16mm area, so grain and softness are much more visible; the plastic cartridge holds the film less steadily.'},
+};
+const fmtOf = c => FORMATS[(c && c.format) || 's16'] || FORMATS.s16;
+const MODES = {
+  authentic: {t:'Authentic', note:'Portrait, standard development and timing. Shoot it like a real roll.', slow:0, clean:0, tune:0, land:0, long:0},
+  plus: {t:'Authentic+', note:'Adds ¼× slow motion and a clean monitor option.', slow:1, clean:1, tune:0, land:0, long:0},
+  pro: {t:'Pro', note:'Adds landscape reels, 400 ft or unlimited rolls, and lab controls: push/pull, printer lights, shutter angle.', slow:1, clean:1, tune:1, land:1, long:1},
+};
+// [label, feet, Pro only] per format
+const LENGTHS = {
+  s16: {ft50: ['50 ft', 50, 0], ft100: ['100 ft spool', 100, 0], ft400: ['400 ft magazine', 400, 1], inf: ['Unlimited', Infinity, 1]},
+  s8:  {ft50: ['50 ft cartridge', 50, 0], ft200: ['200 ft cartridge', 200, 1], inf: ['Unlimited', Infinity, 1]},
+  s35: {ft400: ['400 ft magazine', 400, 0], ft1000: ['1000 ft magazine', 1000, 1], inf: ['Unlimited', Infinity, 1]},
+};
+const lenOf = (format, len) => (LENGTHS[format] || LENGTHS.s16)[len] || (LENGTHS[format] || LENGTHS.s16).ft50;
+const TUNE = [['push','Push / pull (stops)',-1,2,.5],['shutter','Shutter angle (°)',45,270,15],['r','Printer light R',-12,12,1],['g','Printer light G',-12,12,1],['b','Printer light B',-12,12,1],['halation','Halation backing',0,2,.1],['weave','Gate weave',0,2,.1]];
+const TUNE0 = {push:0,shutter:180,r:0,g:0,b:0,halation:1,weave:1};
+
+// ---------- Per-frame parameters ----------
+const hash01 = i => { let x = (i | 0) ^ 0x9e3779b9; x = Math.imul(x ^ (x >>> 16), 0x85ebca6b); x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35); x ^= x >>> 16; return (x >>> 8) / 16777216; };
+// Film transport: the claw never registers the film in exactly the same place.
+const weave = i => {
+  const x = .55*Math.sin(i*.29) + .30*Math.sin(i*.083+1.3) + .35*(hash01(i*3+1)-.5);
+  const y = .45*Math.sin(i*.21+.7) + .35*Math.sin(i*.067+2.1) + .40*(hash01(i*7+5)-.5);
+  return [x*.0008, y*.0012];
+};
+const clampT = t => Object.fromEntries(TUNE.map(([k,,lo,hi]) => [k, Math.min(hi, Math.max(lo, Number.isFinite(+(t||{})[k]) ? +t[k] : TUNE0[k]))]));
+const sig = x => 1 / (1 + Math.exp(-x)), logit = p => Math.log(p / (1 - p));
+
+// Exposure in the camera: framing on the format's aperture, lens falloff, shutter, transport.
+function exposeU(frame, sw, sh, W, H, o = {}) {
+  const t = clampT(o.tune);
+  const imgA = W / H, srcA = sw / Math.max(sh, 1), z = Math.max(1, o.zoom || 1);
+  let sx = 1, sy = 1;
+  if (srcA > imgA) sx = imgA / srcA; else sy = srcA / imgA;
+  const m = o.clean ? 1 : .985; sx *= m / z; sy *= m / z;
+  const w = o.clean ? [0, 0] : weave(frame).map(v => v * t.weave * (o.fmt ? o.fmt.weave : 1));
+  const flick = o.clean ? 1 : 1 + (hash01(frame + 101) - .5) * .035;           // mechanical shutter variation
+  const shutter = o.clean ? 1 : t.shutter / 180;                              // exposure scales with shutter angle
+  return {crop: [sx, sy, (1-sx)/2, (1-sy)/2], weave: w, mirror: o.mirror ? 1 : 0, size: [W, H],
+    gain: Math.pow(2, o.gain || 0) * flick * shutter, falloff: o.clean ? 0 : .15};
+}
+// Development and printing: curves, timing to neutral grey, grain, halation.
+function developU(key, frame, W, H, o = {}) {
+  const s = STOCKS[key], t = clampT(o.tune), push = t.push;
+  const gam = s.gam.map(g => g * (1 + .12 * push)), dmin = s.dmin + .03 * Math.max(push, 0), R = s.drange;
+  const rev = s.mode === 1 || s.mode === 3;
+  let x0 = s.x0 || 0, plight = [0, 0, 0];
+  if (rev) {
+    x0 = -logit((dmin + R - PRINT.target) / R) / (4 * gam[1] / R);          // reversal: mid grey lands at 0.75 D
+  } else {                                                                 // negative: the lab times the print to neutral grey
+    let D = gam.map(g => dmin + R * sig(4 * g / R * (0 - x0)));
+    if (s.ii) { const m = (D[0] + D[1] + D[2]) / 3; D = D.map(d => d + s.ii * (d - m)); }
+    const xpm = PRINT.prange / (4 * PRINT.pg) * logit((PRINT.target - PRINT.pdmin) / PRINT.prange);
+    plight = D.map((d, i) => xpm + d - .025 * [t.r, t.g, t.b][i]);           // 1 printer point = 0.025 log E
+  }
+  const pxmm = Math.max(W, H) / (o.fmt ? o.fmt.gate : 10.26);
+  return {sR: s.spec[0], sG: s.spec[1], sB: s.spec[2], hal: s.hal.map(h => h * t.halation), gam, dmin, drange: R, x0, ii: s.ii,
+    mode: s.mode, gsig: s.gsig * (1 + .15 * Math.max(push, 0)) * Math.min(1, s.gum / 1000 * pxmm / .6), gpx: Math.max(.6, s.gum / 1000 * pxmm),
+    seed: hash01(frame) * 512, plight, pg: PRINT.pg, pdmin: PRINT.pdmin, prange: PRINT.prange,
+    bypass: o.bypass ? 1 : 0, pxmm};
+}
+
+// ---------- WebGL2 film pipeline (linear light, half-float) ----------
+// expose (×N shutter sub-samples, additive) → lens/film MTF blur → halation spread (¼ res) → develop + print
+const VS = '#version 300 es\nin vec2 p;out vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
+const FS_EXPOSE = `#version 300 es
+precision highp float;in vec2 v;out vec4 o;uniform sampler2D src;uniform vec4 crop;uniform vec2 weave,size;uniform float mirror,gain,weight,falloff;
+vec3 toLin(vec3 c){return mix(pow((c+.055)/1.055,vec3(2.4)),c/12.92,step(c,vec3(.04045)));}
+void main(){vec2 t=vec2(v.x,1.-v.y);vec2 im=t;if(mirror>.5)im.x=1.-im.x;
+vec2 s=clamp(crop.zw+(im+weave)*crop.xy,0.,1.);vec3 E=toLin(texture(src,s).rgb)*gain;
+float a=size.x/size.y;vec2 q=(t-.5)*vec2(a,1.);float r2=dot(q,q)/(.25*a*a+.25);float c=1./(1.+falloff*r2);
+o=vec4(E*c*c*weight,1.);}`;
+const FS_BLUR = `#version 300 es
+precision highp float;in vec2 v;out vec4 o;uniform sampler2D A;uniform vec2 dir;
+void main(){vec3 c=texture(A,v).rgb*.2270270;
+c+=(texture(A,v+dir).rgb+texture(A,v-dir).rgb)*.1945946;c+=(texture(A,v+2.*dir).rgb+texture(A,v-2.*dir).rgb)*.1216216;
+c+=(texture(A,v+3.*dir).rgb+texture(A,v-3.*dir).rgb)*.0540541;c+=(texture(A,v+4.*dir).rgb+texture(A,v-4.*dir).rgb)*.0162162;o=vec4(c,1.);}`;
+const FS_DEV = `#version 300 es
+precision highp float;in vec2 v;out vec4 o;uniform sampler2D E,H;
+uniform vec3 sR,sG,sB,hal,gam,plight;uniform float mode,dmin,drange,x0,ii,gsig,gpx,seed,pg,pdmin,prange,bypass;
+vec3 sg(vec3 x){return 1./(1.+exp(-x));}
+vec3 toSrgb(vec3 l){l=clamp(l,0.,1.);return mix(1.055*pow(l,vec3(1./2.4))-.055,l*12.92,step(l,vec3(.0031308)));}
+float h12(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);float a=h12(i),b=h12(i+vec2(1.,0.)),c=h12(i+vec2(0.,1.)),d=h12(i+vec2(1.,1.));vec2 w=f*f*(3.-2.*f);return mix(mix(a,b,w.x),mix(c,d,w.x),w.y);}
+float gn(vec2 p){return (vn(p)+vn(p+vec2(17.3,41.9))-1.)*2.83;}
+void main(){vec3 Ex=texture(E,v).rgb;
+if(bypass>.5){o=vec4(toSrgb(Ex),1.);return;}
+float hl=dot(texture(H,v).rgb,vec3(.3,.6,.1));
+vec3 e=vec3(dot(sR,Ex),dot(sG,Ex),dot(sB,Ex))+hal*hl;
+vec3 x=log2(max(e,vec3(1e-6)))*.30103+.7447;
+bool mono=mode>1.5;bool rev=abs(mode-1.)<.5||abs(mode-3.)<.5;
+if(mono)x=vec3(x.r);
+vec3 s=sg(4.*gam/drange*(x-x0));
+vec3 D=rev?dmin+drange*(1.-s):dmin+drange*s;
+if(!mono){float m=(D.r+D.g+D.b)/3.;D+=ii*(D-m);}
+vec2 gp=gl_FragCoord.xy/gpx+seed*vec2(17.13,9.71);
+vec3 n=vec3(gn(gp));if(!mono){n.g=gn(gp+vec2(37.1,11.3));n.b=gn(gp+vec2(71.7,53.9));}
+D+=gsig*sqrt(max(D-dmin,0.)+.1)*n;
+vec3 T;
+if(rev)T=pow(vec3(10.),-(D-dmin));
+else{vec3 Dp=pdmin+prange*sg(4.*pg/prange*(plight-D));T=pow(vec3(10.),-(Dp-pdmin));}
+o=vec4(toSrgb(T),1.);}`;
+
+class Film {
+  constructor(canvas) {
+    const gl = canvas.getContext('webgl2', {antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true});
+    if (!gl) throw new Error('WebGL2 is not available in this browser.');
+    if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'))
+      throw new Error('This browser cannot render in floating point.');
+    this.gl = gl; this.canvas = canvas;
+    const mk = fs => {
+      const p = gl.createProgram();
+      for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) {
+        const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+        gl.attachShader(p, sh);
+      }
+      gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+      return {p, loc: {}};
+    };
+    this.pg = {expose: mk(FS_EXPOSE), blur: mk(FS_BLUR), dev: mk(FS_DEV)};
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    this.src = this.tex(); this.size = [0, 0];
+  }
+  tex() {
+    const gl = this.gl, t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return t;
+  }
+  fbo(w, h) {
+    const gl = this.gl, t = this.tex();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Float framebuffers are not supported here.');
+    return {t, f, w, h};
+  }
+  ensure(W, H) {
+    if (this.size[0] === W && this.size[1] === H) return;
+    const qw = Math.max(1, W >> 2), qh = Math.max(1, H >> 2);
+    this.E = this.fbo(W, H); this.T = this.fbo(W, H); this.M = this.fbo(W, H);
+    this.Q1 = this.fbo(qw, qh); this.Q2 = this.fbo(qw, qh);
+    this.size = [W, H];
+  }
+  use(name, u, texs) {
+    const gl = this.gl, pr = this.pg[name];
+    gl.useProgram(pr.p);
+    const L = k => pr.loc[k] !== undefined ? pr.loc[k] : (pr.loc[k] = gl.getUniformLocation(pr.p, k));
+    texs.forEach(([k, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(L(k), i); });
+    for (const [k, v] of Object.entries(u)) {
+      const l = L(k); if (!l) continue;
+      if (typeof v === 'number') gl.uniform1f(l, v);
+      else if (v.length === 2) gl.uniform2fv(l, v); else if (v.length === 3) gl.uniform3fv(l, v); else if (v.length === 4) gl.uniform4fv(l, v);
+    }
+  }
+  pass(target, w, h) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.f : null);
+    gl.viewport(0, 0, w, h); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  // Open the shutter: clear the latent image.
+  begin(W, H) {
+    const gl = this.gl;
+    if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
+    this.ensure(W, H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.E.f); gl.viewport(0, 0, W, H);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+  // Add light from one moment of the shutter interval.
+  expose(el, u, weight) {
+    const gl = this.gl, [W, H] = this.size;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.src);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    this.use('expose', {...u, weight}, [['src', this.src]]); this.pass(this.E, W, H);
+    gl.disable(gl.BLEND);
+  }
+  // Develop the latent image and print it to the canvas.
+  develop(d) {
+    const [W, H] = this.size, sp = x => x / 1.6;
+    if (!d.bypass) {
+      const mtf = sp(.00535 * d.pxmm);                                     // 50 % MTF at 35 lp/mm
+      this.use('blur', {dir: [mtf / W, 0]}, [['A', this.E.t]]); this.pass(this.T, W, H);
+      this.use('blur', {dir: [0, mtf / H]}, [['A', this.T.t]]); this.pass(this.M, W, H);
+      const {Q1, Q2} = this, hs = sp(.2 * d.pxmm / 4 / Math.SQRT2);         // ~0.2 mm halation spread
+      this.use('blur', {dir: [hs / Q1.w, 0]}, [['A', this.M.t]]); this.pass(Q1, Q1.w, Q1.h);
+      this.use('blur', {dir: [0, hs / Q1.h]}, [['A', Q1.t]]); this.pass(Q2, Q2.w, Q2.h);
+      this.use('blur', {dir: [hs / Q1.w, 0]}, [['A', Q2.t]]); this.pass(Q1, Q1.w, Q1.h);
+      this.use('blur', {dir: [0, hs / Q1.h]}, [['A', Q1.t]]); this.pass(Q2, Q2.w, Q2.h);
+    }
+    this.use('dev', d, [['E', d.bypass ? this.E.t : this.M.t], ['H', this.Q2.t]]); this.pass(null, W, H);
+  }
+}
+
+// mp4box logs harmless parse warnings for iPhone metadata boxes; silence its logger entirely.
+if (window.MP4Box && MP4Box.Log) { for (const k of ['debug', 'log', 'info', 'warn', 'error']) MP4Box.Log[k] = () => {}; }
+
+// ---------- Storage (this browser only) ----------
+const DB = {
+  db: null,
+  async open() {
+    if (this.db) return this.db;
+    this.db = await new Promise((res, rej) => { const r = indexedDB.open('reel16', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    return this.db;
+  },
+  async op(mode, fn) {
+    try { const db = await this.open(); return await new Promise((res, rej) => { const tx = db.transaction('kv', mode); const r = fn(tx.objectStore('kv')); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); }); }
+    catch (e) { return undefined; }
+  },
+  get(k) { return this.op('readonly', s => s.get(k)); },
+  set(k, v) { return this.op('readwrite', s => s.put(v, k)); },
+  del(k) { return this.op('readwrite', s => s.delete(k)); },
+};
+
+// ---------- State ----------
+let setupOpen = false;
+let cart = null;            // {stock, mode, fps, len, orient, tune, mirror, clips:[]}
+let slow = false, clean = false;
+const DEFAULT_PICK = {stock:'t200', format:'s16', mode:'authentic', fps:24, len:'ft100', orient:'portrait', tune:{...TUNE0}, facing:'environment', preset:null};
+const PRESETS = {
+  meanstreets: {t: 'Mean Streets (1973)',
+    note: 'Home-movie look: Super 8 colour reversal at 18 fps in a 50 ft cartridge, back camera, warm printer lights and a looser gate. Film short hand-held takes of people and street life in daylight.',
+    set: {stock:'r64', format:'s8', mode:'authentic', fps:18, len:'ft50', orient:'portrait', facing:'environment', tune:{...TUNE0, r:3, g:0, b:-3, weave:1.3}}},
+};
+PRESETS.pulpfiction = {t: 'Pulp Fiction (1994)',
+  note: 'Anamorphic 35mm widescreen on a slow 50-speed daylight negative, printed to film: almost no grain, rich colour, deep blacks. Hold the phone sideways and give it plenty of light, as the crew did with big studio lamps.',
+  set: {stock:'d50', format:'s35', mode:'authentic', fps:24, len:'ft400', orient:'landscape', facing:'environment', tune:{...TUNE0}}};
+const pick = JSON.parse(JSON.stringify(DEFAULT_PICK));
+const used = () => cart ? cart.clips.reduce((a, c) => a + c.frames, 0) : 0;
+const cap = () => cart ? lenOf(cart.format || 's16', cart.len)[1] * fmtOf(cart).fpf : 0;
+const M = () => MODES[cart ? cart.mode : 'authentic'];
+
+let toastT;
+const toast = msg => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4200); };
+const meta = c => ({...c, clips: c.clips.map(({blob, ...rest}) => rest)});
+const save = () => cart ? DB.set('cart', meta(cart)) : DB.del('cart');
+// Store a take's bytes once, under its own key. Returns false if storage refused it.
+async function storeTake(id, blob) {
+  try { const buf = await blob.arrayBuffer(); await DB.set('clip:' + id, {buf, type: blob.type}); return true; }
+  catch (e) { return false; }
+}
+const dropTakes = c => { if (c) for (const k of c.clips) DB.del('clip:' + k.id); };
+// Can the bytes behind this take still be read? (Safari can lose stored files.)
+async function readable(blob) {
+  try { if (!blob || !blob.size) return false; await blob.slice(0, 16).arrayBuffer(); return true; } catch (e) { return false; }
+}
+
+// ---------- Video helpers ----------
+const vbox = document.createElement('div');
+vbox.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;overflow:hidden';
+document.body.append(vbox);
+const freeVideo = v => { try { v.pause(); URL.revokeObjectURL(v.src); v.removeAttribute('src'); v.load(); v.remove(); } catch (e) {} };
+const loadVideo = blob => new Promise((res, rej) => {
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'auto';
+  v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+  let done = false;
+  const fail = msg => { if (done) return; done = true; clearTimeout(to); freeVideo(v); rej(new Error(msg)); };
+  const ok = async () => {
+    if (done) return; done = true; clearTimeout(to);
+    if (v.readyState < 2) { try { await v.play(); v.pause(); } catch (e) {} }
+    res(v);
+  };
+  const to = setTimeout(() => fail('timed out'), 8000);
+  v.addEventListener('loadedmetadata', ok, {once: true});
+  v.addEventListener('loadeddata', ok, {once: true});
+  v.addEventListener('error', () => fail('media error ' + (v.error ? v.error.code : '?')), {once: true});
+  vbox.append(v);
+  v.src = URL.createObjectURL(blob); v.load();
+});
+// Sniff the container from its bytes: iPhone .mov files often arrive with no or the wrong type.
+async function normalize(file) {
+  const h = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const tag = String.fromCharCode(h[4], h[5], h[6], h[7]);
+  let type = file.type;
+  if (tag === 'ftyp' || tag === 'moov' || tag === 'wide' || tag === 'mdat') type = 'video/mp4';
+  else if (h[0] === 0x1a && h[1] === 0x45 && h[2] === 0xdf && h[3] === 0xa3) type = 'video/webm';
+  // Copy into memory: a File picked from the camera can become unreadable later on iOS.
+  return new Blob([await file.arrayBuffer()], {type: type || 'video/mp4'});
+}
+
+// A "source" gives frames at a time t. The WebCodecs decoder is tried first: inside some
+// sandboxed viewers Safari's own player refuses in-memory videos altogether.
+let videoTagBroken = false;
+async function openSource(blob, knownDur) {
+  const errs = [];
+  const isMp4 = /mp4|quicktime/.test(blob.type || 'video/mp4');
+  if (isMp4 && window.VideoDecoder && window.MP4Box) {
+    try { return await openDecoded(blob); } catch (e) { errs.push('decoder: ' + e.message); }
+  }
+  if (!videoTagBroken) {
+    const types = [...new Set([blob.type || 'video/mp4', 'video/quicktime'])];
+    for (const type of types) {
+      try {
+        const v = await loadVideo(type === blob.type ? blob : new Blob([blob], {type}));
+        const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : (knownDur || await durationOf(v));
+        if (!v.videoWidth) { freeVideo(v); throw new Error('no picture'); }
+        return {dur, video: v, w: () => v.videoWidth, h: () => v.videoHeight, at: async t => { await seekTo(v, t); return v; }, close: () => freeVideo(v)};
+      } catch (e) { errs.push('player ' + type + ': ' + e.message); }
+    }
+    videoTagBroken = true;
+  }
+  if (!isMp4 && window.VideoDecoder && window.MP4Box) {
+    try { return await openDecoded(blob); } catch (e) { errs.push('decoder: ' + e.message); }
+  }
+  throw new Error('This video could not be read (' + errs.join('; ') + ').');
+}
+
+// Demuxing is done once per take and cached; iPhone files carry a QuickTime 'meta' box that
+// mp4box cannot parse. It skips it harmlessly, so its console noise is filtered out.
+const demuxCache = new WeakMap();
+async function demux(blob) {
+  if (demuxCache.has(blob)) return demuxCache.get(blob);
+  if (blob.size > 600e6) throw new Error('file too large');
+  const buf = await blob.arrayBuffer();
+  const ce = console.error, cw = console.warn, quiet = f => (...a) => { if (!/BoxParser|ISOFile|MP4Box|DataStream/.test(a.map(String).join(' '))) f.apply(console, a); };
+  console.error = quiet(ce); console.warn = quiet(cw);
+  try {
+
+    const file = MP4Box.createFile();
+    const samples = [];
+    let info = null;
+    file.onError = () => {};
+    file.onReady = i => {
+      info = i;
+      const vt = i.videoTracks[0];
+      if (vt) { file.setExtractionOptions(vt.id, null, {nbSamples: 1e9}); file.start(); }
+    };
+    file.onSamples = (id, user, list) => { for (const x of list) samples.push(x); };
+    buf.fileStart = 0; file.appendBuffer(buf); file.flush();
+    if (!info) throw new Error('not an MP4/MOV file');
+    const track = info.videoTracks[0];
+    if (!track || !samples.length) throw new Error('no video track');
+    let description;
+    const trak = file.getTrackById(track.id);
+    for (const entry of trak.mdia.minf.stbl.stsd.entries) {
+      const box = entry.avcC || entry.hvcC || entry.vpcC || entry.av1C;
+      if (box) { const ds = new DataStream(undefined, 0, DataStream.BIG_ENDIAN); box.write(ds); description = new Uint8Array(ds.buffer, 8); break; }
+    }
+    const config = {codec: track.codec, codedWidth: track.video.width, codedHeight: track.video.height};
+    if (description) config.description = description;
+    // iPhone stores portrait video sideways plus a rotation matrix; apply it ourselves.
+    const m = track.matrix || [65536, 0, 0, 0, 65536];
+    const rot = ((Math.round(Math.atan2(m[1], m[0]) * 180 / Math.PI) % 360) + 360) % 360;
+    const dur = (info.duration / info.timescale) || samples.length / 30;
+    const d = {samples, config, rot, dur};
+    demuxCache.set(blob, d);
+    return d;
+  } finally { console.error = ce; console.warn = cw; }
+}
+
+async function openDecoded(blob) {
+  const {samples, config, rot, dur} = await demux(blob);
+  const sup = await VideoDecoder.isConfigSupported(config).catch(() => ({supported: false}));
+  if (!sup.supported) throw new Error('codec ' + config.codec + ' not supported');
+  let idx = 0, err = null, cur = null, flushed = false, done = false;
+  const outQ = [];
+  const dec = new VideoDecoder({output: f => outQ.push(f), error: e => { err = e; }});
+  dec.configure(config);
+  const feed = () => {
+    while (idx < samples.length && dec.decodeQueueSize < 6 && outQ.length < 6) {
+      const s = samples[idx++];
+      dec.decode(new EncodedVideoChunk({type: s.is_sync ? 'key' : 'delta', timestamp: Math.round(s.cts * 1e6 / s.timescale),
+        duration: Math.round(s.duration * 1e6 / s.timescale), data: s.data}));
+    }
+    if (idx >= samples.length && !flushed) { flushed = true; dec.flush().then(() => { done = true; }, e => { err = e; }); }
+  };
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+  const paint = f => {
+    const fw = f.displayWidth, fh = f.displayHeight, sc = Math.min(1, 1440 / Math.max(fw, fh));
+    const w = Math.round(fw * sc), h = Math.round(fh * sc), side = rot === 90 || rot === 270;
+    cv.width = side ? h : w; cv.height = side ? w : h;
+    ctx.save();
+    if (rot === 90) { ctx.translate(cv.width, 0); ctx.rotate(Math.PI / 2); }
+    else if (rot === 180) { ctx.translate(cv.width, cv.height); ctx.rotate(Math.PI); }
+    else if (rot === 270) { ctx.translate(0, cv.height); ctx.rotate(-Math.PI / 2); }
+    ctx.drawImage(f, 0, 0, w, h); ctx.restore();
+    return cv;
+  };
+  return {
+    dur, w: () => cv.width, h: () => cv.height,
+    at: async t => {
+      const tu = t * 1e6;
+      for (let guard = 0; guard < 20000; guard++) {
+        if (err) throw err;
+        outQ.sort((a, b) => a.timestamp - b.timestamp);
+        while (outQ.length && outQ[0].timestamp <= tu + 1) { if (cur) cur.close(); cur = outQ.shift(); }
+        if (!cur && outQ.length) { cur = outQ.shift(); }
+        if (cur && (outQ.length || done)) return paint(cur);
+        if (!cur && done) throw new Error('no frames decoded');
+        feed();
+        await new Promise(r => setTimeout(r, 2));
+      }
+      throw new Error('decoder stalled');
+    },
+    close: () => { try { if (cur) cur.close(); outQ.forEach(f => f.close()); dec.close(); } catch (e) {} },
+  };
+}
+
+async function durationOf(v) {
+  if (Number.isFinite(v.duration) && v.duration > 0) return v.duration;
+  await new Promise(r => { v.ontimeupdate = () => { v.ontimeupdate = null; r(); }; v.currentTime = 1e9; });
+  const d = v.duration; v.currentTime = 0; return Number.isFinite(d) ? d : 0;
+}
+const seekTo = (v, t) => new Promise(res => {
+  if (Math.abs(v.currentTime - t) < 1e-4 && v.readyState >= 2) return res();
+  const done = () => {
+    v.removeEventListener('seeked', done);
+    if (v.requestVideoFrameCallback) { let f = false; v.requestVideoFrameCallback(() => { f = true; res(); }); setTimeout(() => { if (!f) res(); }, 90); }
+    else res();
+  };
+  v.addEventListener('seeked', done); v.currentTime = t;
+});
+
+// ---------- Test card (shown until the first take) ----------
+const card = document.createElement('canvas');
+{
+  card.width = 600; card.height = 800; const c = card.getContext('2d');
+  const g = c.createLinearGradient(0, 0, 600, 0); g.addColorStop(0, '#2246d8'); g.addColorStop(.5, '#a04a8c'); g.addColorStop(1, '#ff8a1c');
+  c.fillStyle = g; c.fillRect(0, 0, 600, 470);
+  ['#e3362f','#32c94e','#3149e0','#f1d64f','#c99a7e'].forEach((col, i) => { c.fillStyle = col; c.fillRect(i*120, 470, 120, 160); });
+  const k = c.createLinearGradient(0, 0, 600, 0); k.addColorStop(0, '#000'); k.addColorStop(1, '#fff'); c.fillStyle = k; c.fillRect(0, 630, 600, 170);
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(420, 200, 46, 0, 7); c.fill();
+  c.fillStyle = 'rgba(255,255,255,.85)'; c.font = '700 64px Barlow Condensed, sans-serif'; c.fillText('REEL 16', 40, 110);
+}
+
+// ---------- Viewfinder ----------
+let film = null, previewSrc = card, previewVid = null, pFrame = 0, last = 0;
+try { film = new Film($('view')); } catch (e) { toast(e.message); }
+
+let pvToken = 0;
+const HINT = 'Test card. Film a take to see it through the stock.';
+function stopPreview() { pvToken++; if (previewVid) { freeVideo(previewVid); previewVid = null; } }
+async function setPreview(clip) {
+  stopPreview();
+  const my = pvToken;
+  if (camOK) { previewSrc = live; $('hint').hidden = true; return; }
+  if (!clip) { previewSrc = card; $('hint').textContent = HINT; $('hint').hidden = false; return; }
+  $('hint').hidden = true;
+  const rate = clip.speed > 1 ? .25 : 1;
+  while (my === pvToken) {
+    let src;
+    try { src = await openSource(clip.blob, clip.dur); }
+    catch (e) { if (my === pvToken) { previewSrc = card; $('hint').textContent = 'This take cannot be previewed: ' + e.message; $('hint').hidden = false; } return; }
+    if (my !== pvToken) { src.close(); return; }
+    if (src.video) {   // native player works here: just loop it
+      const v = src.video; v.loop = true; v.playbackRate = rate; v.muted = true;
+      await v.play().catch(() => {});
+      previewVid = v; previewSrc = v; return;
+    }
+    const t0 = performance.now();
+    try {
+      while (my === pvToken) {
+        const t = (performance.now() - t0) / 1000 * rate;
+        if (t >= src.dur - .05) break;               // loop: reopen from the start
+        const el = await src.at(t);
+        if (my !== pvToken) break;
+        previewSrc = el;
+        await new Promise(r => setTimeout(r, 30));
+      }
+    } catch (e) { if (my === pvToken) { $('hint').textContent = 'Preview stopped: ' + e.message; $('hint').hidden = false; } return; }
+    finally { src.close(); }
+  }
+}
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (!film || !cart || $('dev').hidden === false || document.hidden) return;
+  const fps = cart.fps;
+  if (ts - last < 1000 / fps - 2) return;
+  last = ts; pFrame++;
+  const isLive = camOK && live.videoWidth > 0;
+  const el = isLive ? live : previewSrc;
+  const sw = el.videoWidth || el.width, sh = el.videoHeight || el.height;
+  if (!sw || !sh) return;
+  const cv = $('view'), dpr = Math.min(devicePixelRatio || 1, 2);
+  const W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+  if (!W || !H) return;
+  const bypass = clean && M().clean;
+  const fm = fmtOf(cart);
+  const xo = isLive ? {tune: cart.tune, fmt: fm, mirror: facing === 'user' && cart.mirror, zoom: digZoom, gain: digGain} : {tune: cart.tune, fmt: fm};
+  try {
+    film.begin(W, H);
+    film.expose(el, exposeU(pFrame, sw, sh, W, H, xo), 1);
+    film.develop(developU(cart.stock, pFrame, W, H, {tune: cart.tune, fmt: fm, bypass}));
+  } catch (e) {}
+}
+// Clean capture path: every camera frame, crop + zoom + light only, into the recorder's canvas.
+function cleanLoop() {
+  requestAnimationFrame(cleanLoop);
+  if (!rec || recStopping || !live.videoWidth) return;
+  drawClean();
+  const secs = (performance.now() - recStart) / 1000;
+  takeFrames = Math.min(recLimit, Math.floor(secs * cart.fps * recSpeed));
+  if (takeFrames >= recLimit) { stopRec(); toast('End of roll. Develop it to see your film.'); }
+  if (Math.round(secs * 4) !== recTick) { recTick = Math.round(secs * 4); render(); }
+}
+requestAnimationFrame(cleanLoop);
+requestAnimationFrame(frame);
+
+// ---------- Live camera (inside the page) ----------
+const live = $('live');
+let stream = null, facing = 'environment', caps = {}, camOK = false, digZoom = 1, digGain = 0;
+const track = () => stream && stream.getVideoTracks()[0];
+function stopCam() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; camOK = false; live.srcObject = null;
+}
+async function startCam() {
+  if (!cart) return;
+  stopCam();
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nocam');
+    stream = await navigator.mediaDevices.getUserMedia({audio: false,
+      video: {facingMode: {ideal: facing}, width: {ideal: 2560}, height: {ideal: 1920}, frameRate: {ideal: 30}}});
+    live.srcObject = stream;
+    await live.play().catch(() => {});
+    const t = track(); caps = t && t.getCapabilities ? t.getCapabilities() : {};
+    camOK = true; $('camNote').hidden = true;
+    applyZoom(); applyLight(); setPreview(null);
+  } catch (e) {
+    stopCam();
+    $('camNote').hidden = false;
+    $('camNote').textContent = (e.name === 'NotAllowedError' || e.name === 'SecurityError' || e.message === 'nocam')
+      ? 'The live camera is blocked in this viewer, so the shutter opens your camera app instead. Open Reel16 from its own web address to film inside the page.'
+      : 'The camera could not start (' + (e.message || e.name) + '). The shutter will open your camera app instead.';
+    if (cart && cart.clips.length) setPreview(cart.clips[cart.clips.length - 1]); else setPreview(null);
+  }
+  render();
+}
+function applyZoom() {
+  const z = +$('zoom').value; $('zoomO').textContent = z.toFixed(1) + '×';
+  const t = track(), c = caps.zoom;
+  if (t && c && c.max > c.min) {
+    const hz = Math.min(c.max, Math.max(c.min, z));
+    t.applyConstraints({advanced: [{zoom: hz}]}).catch(() => {});
+    digZoom = z / hz;
+  } else digZoom = z;
+}
+function applyLight() {
+  const l = +$('light').value; $('lightO').textContent = (l > 0 ? '+' : '') + l.toFixed(1);
+  const t = track(), c = caps.exposureCompensation;
+  if (t && c && c.max > c.min) {
+    const he = Math.min(c.max, Math.max(c.min, l));
+    t.applyConstraints({advanced: [{exposureMode: 'continuous', exposureCompensation: he}]}).catch(() => {});
+    digGain = l - he;
+  } else digGain = l;
+}
+$('zoom').oninput = applyZoom;
+$('light').oninput = applyLight;
+// Pinch on the viewfinder turns the zoom ring.
+const pts = new Map(); let pinch0 = 0, zoom0 = 1;
+$('vf').addEventListener('pointerdown', e => { pts.set(e.pointerId, e); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); zoom0 = +$('zoom').value; } });
+$('vf').addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, e);
+  if (pts.size === 2 && pinch0) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    $('zoom').value = Math.min(4, Math.max(1, zoom0 * d / pinch0)); applyZoom(); }
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('vf').addEventListener(ev, e => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; });
+
+// ---------- Recording: clean frames into the cartridge ----------
+const cleanCv = document.createElement('canvas');
+let recStopping = false, recDur = 0;
+let cleanFilm = null, rec = null, recStart = 0, recSpeed = 1, recLimit = Infinity, recTick = 0, takeFrames = 0, recThumb = '';
+function drawClean() {
+  const [a, b] = fmtOf(cart).out, [W, H] = cart.orient === 'portrait' ? [a, b] : [b, a];
+  cleanFilm.begin(W, H);
+  cleanFilm.expose(live, exposeU(0, live.videoWidth, live.videoHeight, W, H,
+    {clean: true, mirror: facing === 'user' && cart.mirror, zoom: digZoom, gain: digGain}), 1);
+  cleanFilm.develop({bypass: 1, pxmm: 1});
+}
+const pickMime = () => {
+  if (!window.MediaRecorder) return null;
+  for (const m of ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'])
+    if (MediaRecorder.isTypeSupported(m)) return m;
+  return '';
+};
+function startRec() {
+  if (!camOK || rec || !live.videoWidth) return;
+  const left = cap() - used();
+  if (left <= 0) return toast('End of roll. Develop it to see your film.');
+  const mime = pickMime();
+  if (mime === null) return toast('This browser cannot record video.');
+  try {
+    if (!cleanFilm) cleanFilm = new Film(cleanCv);
+    drawClean();
+    const th = document.createElement('canvas'); th.width = 156; th.height = 208;
+    th.getContext('2d').drawImage(cleanCv, 0, 0, 156, 208); recThumb = th.toDataURL('image/jpeg', .7);
+    const chunks = [];
+    const r = new MediaRecorder(cleanCv.captureStream(30), mime ? {mimeType: mime, videoBitsPerSecond: 24e6} : {videoBitsPerSecond: 24e6});
+    r.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    r.onstop = () => {
+      const dur = recDur, frames = takeFrames, speed = recSpeed;
+      rec = null; recStopping = false; takeFrames = 0;
+      const blob = new Blob(chunks, {type: r.mimeType || mime || 'video/webm'});
+      if (frames < 1 || !blob.size) { render(); return toast('That take was too short.'); }
+      const id = Date.now() + Math.random().toString(36).slice(2, 6);
+      cart.clips.push({id, blob, frames, speed, dur, thumb: recThumb, baked: true});
+      save(); render();
+      storeTake(id, blob).then(ok => { if (!ok) toast('This take is kept for this session only: the browser refused to store it.'); });
+    };
+    recSpeed = slow && M().slow ? 4 : 1; recLimit = left; takeFrames = 0; recTick = 0; recStopping = false;
+    rec = r; recStart = performance.now(); r.start(500);
+    if (navigator.vibrate) navigator.vibrate(15);
+  } catch (e) { rec = null; toast('Recording could not start: ' + (e.message || e)); }
+  render();
+}
+function stopRec() {
+  if (!rec || recStopping || rec.state === 'inactive') return;
+  // Freeze the footage the moment the trigger is released; the recorder flushes afterwards.
+  recStopping = true; recDur = (performance.now() - recStart) / 1000;
+  takeFrames = Math.min(recLimit, Math.max(0, Math.floor(recDur * cart.fps * recSpeed)));
+  rec.stop(); render();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { stopRec(); stopCam(); stopPreview(); }
+  else if (cart && $('dev').hidden && !setupOpen) startCam();
+});
+
+// ---------- UI rendering ----------
+function render() {
+  const has = !!cart;
+  $('load').hidden = (has && !setupOpen) || !$('dev').hidden;
+  if (has && setupOpen) { for (const el of [$('vf'), $('opts'), $('dials'), $('reel'), $('tune'), $('camNote'), document.querySelector('.shoot'), document.querySelector('.lib')]) el.hidden = true; return; }
+  for (const id of ['vf', 'opts']) $(id).hidden = !has;
+  document.querySelector('.shoot').hidden = !has; document.querySelector('.lib').hidden = !has;
+  $('reel').hidden = !has || !cart.clips.length;
+  $('dials').hidden = !has || !camOK;
+  if (!has) { $('sub').textContent = 'No roll loaded'; $('feet').textContent = '000 FT'; $('fill').style.width = '0'; $('tune').hidden = true; return; }
+  const st = STOCKS[cart.stock], m = M(), u = used() + (rec ? takeFrames : 0), c = cap(), R = !!rec;
+  $('sub').textContent = (cart.preset && PRESETS[cart.preset] ? PRESETS[cart.preset].t.replace(/ \(.*\)/, '') + ' · ' : '') + `${fmtOf(cart).t} · ${st.name} · ${cart.fps} fps`;
+  $('feet').textContent = String(Math.floor(u / fmtOf(cart).fpf)).padStart(3, '0') + ' FT';
+  $('fill').style.width = c === Infinity ? '0' : Math.min(100, u / c * 100) + '%';
+  { const ar = fmtOf(cart).aspect; $('vf').style.aspectRatio = cart.orient === 'landscape' ? `${ar}` : `1 / ${ar}`; }
+  $('takes').textContent = cart.clips.length; $('takesL').textContent = cart.clips.length === 1 ? 'take · discard' : 'takes · discard';
+  $('bDiscard').disabled = R; $('bDev').disabled = R || !cart.clips.length;
+  $('shut').classList.toggle('rec', R); $('shut').setAttribute('aria-label', R ? 'Stop filming' : 'Start filming');
+  for (const id of ['oFlip', 'oMirror', 'oSlow', 'oClean', 'oTune', 'libIn']) $(id).disabled = R;
+  $('oFlip').hidden = false; $('oFlip').textContent = facing === 'user' ? 'Front camera' : 'Back camera';
+  $('cam').setAttribute('capture', facing === 'user' ? 'user' : 'environment');
+  $('oMirror').hidden = !camOK || facing !== 'user'; $('dials').hidden = !camOK;
+  $('vf').style.borderColor = R ? 'var(--acc)' : '';
+  $('oSlow').hidden = !m.slow; $('oClean').hidden = !m.clean; $('oTune').hidden = !m.tune;
+  $('oSlow').setAttribute('aria-pressed', slow); $('oClean').setAttribute('aria-pressed', clean); $('oMirror').setAttribute('aria-pressed', !!cart.mirror);
+  if (!m.tune) $('tune').hidden = true;
+  const full = c !== Infinity && u >= c;
+  $('shut').disabled = full && !R; if (full) $('libIn').disabled = true;
+  const b = [];
+  if (R && !recStopping) { const t = Math.floor((performance.now() - recStart) / 1000); b.push(`● REC ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`); }
+  if (full && !R) b.push('END OF ROLL');
+  if (slow && m.slow) b.push('¼× OVERCRANK');
+  if (clean && m.clean) b.push('CLEAN MONITOR');
+  $('badges').innerHTML = b.map(x => `<span>${x}</span>`).join('');
+  $('strip').innerHTML = cart.clips.map((k, i) => `<figure><img alt="Take ${i+1}" src="${k.thumb}"><figcaption>${i+1} · ${(k.frames / cart.fps).toFixed(1)}s${k.speed > 1 ? ' ¼×' : ''}</figcaption></figure>`).join('');
+}
+
+function seg(id, items, key, onPick) {
+  $(id).innerHTML = items.map(([v, label, dis]) => `<button class="chip" data-v="${v}" aria-pressed="${pick[key] == v}" ${dis ? 'disabled' : ''}>${label}</button>`).join('');
+  $(id).onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; pick[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; pick.preset = null; onPick && onPick(); drawLoad(); };
+}
+function drawLoad() {
+  const m = MODES[pick.mode];
+  const L = LENGTHS[pick.format] || LENGTHS.s16;
+  const firstLen = Object.keys(L)[pick.format === 's16' ? 1 : 0];
+  if (!L[pick.len] || (L[pick.len][2] && !m.long)) pick.len = firstLen;
+  if (FORMATS[pick.format].land) pick.orient = 'landscape';
+  if (!m.land && !FORMATS[pick.format].land) pick.orient = 'portrait';
+  $('sPreset').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button class="chip" data-p="${k}" aria-pressed="${pick.preset === k}">${p.t}</button>`).join('')
+    + '<button class="chip" data-p="reset">Reset to default</button>';
+  $('presetNote').hidden = !pick.preset; $('presetNote').textContent = pick.preset ? PRESETS[pick.preset].note : '';
+  $('stocks').innerHTML = Object.entries(STOCKS).map(([k, s]) => `<button class="stock" data-k="${k}" aria-pressed="${pick.stock === k}"><span class="sw" style="background:${s.sw}"></span><b>${s.name}</b><small>${s.blurb}</small></button>`).join('');
+  seg('sMode', Object.entries(MODES).map(([k, v]) => [k, v.t]), 'mode');
+  $('modeNote').textContent = m.note;
+  seg('sFps', [[16, '16 fps'], [18, '18 fps'], [24, '24 fps']], 'fps');
+  $('orientBox').hidden = !m.land || !!FORMATS[pick.format].land;
+  seg('sOrient', [['portrait', 'Portrait'], ['landscape', 'Landscape']], 'orient');
+  seg('sFmt', Object.entries(FORMATS).map(([k, v]) => [k, v.t]), 'format');
+  $('fmtNote').textContent = FORMATS[pick.format].note;
+  seg('sCam', [['environment', 'Back'], ['user', 'Front']], 'facing');
+  seg('sLen', Object.entries(L).map(([k, v]) => [k, v[0], v[2] && !m.long]), 'len');
+  const f = L[pick.len][1] * FORMATS[pick.format].fpf;
+  $('lenNote').textContent = f === Infinity ? 'No limit.' : `${f} frames: ${Math.floor(f / pick.fps / 60)} min ${Math.floor(f / pick.fps) % 60} s at ${pick.fps} fps.`;
+}
+$('stocks').onclick = e => { const b = e.target.closest('.stock'); if (b) { pick.stock = b.dataset.k; pick.preset = null; drawLoad(); } };
+$('sPreset').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const v = b.dataset.p;
+  if (v === 'reset') { Object.assign(pick, JSON.parse(JSON.stringify(DEFAULT_PICK))); toast('Settings reset to default.'); }
+  else { Object.assign(pick, JSON.parse(JSON.stringify(PRESETS[v].set)), {preset: v}); }
+  drawLoad();
+};
+
+function drawTune() {
+  cart.tune = clampT(cart.tune);
+  $('sliders').innerHTML = TUNE.map(([k, l, lo, hi, st]) => `<label class="rng"><span>${l}</span><input type="range" min="${lo}" max="${hi}" step="${st}" value="${cart.tune[k]}" data-k="${k}"><output>${fmtT(k, cart.tune[k])}</output></label>`).join('');
+}
+const fmtT = (k, v) => k === 'shutter' ? v + '°' : /^[rgb]$/.test(k) ? (v > 0 ? '+' : '') + v : (+v).toFixed(1);
+$('sliders').oninput = e => { const k = e.target.dataset.k; if (!k) return; cart.tune[k] = +e.target.value; e.target.nextElementSibling.textContent = fmtT(k, +e.target.value); };
+$('sliders').onchange = save;
+$('tReset').onclick = () => { cart.tune = {...TUNE0}; drawTune(); save(); };
+
+// ---------- Actions ----------
+let replaceArmed = 0;
+$('bLoad').onclick = async () => {
+  if (cart && cart.clips.length && Date.now() - replaceArmed > 4000) {
+    replaceArmed = Date.now();
+    $('bLoad').textContent = `Tap again to replace the roll (${cart.clips.length} ${cart.clips.length === 1 ? 'take' : 'takes'})`;
+    return;
+  }
+  replaceArmed = 0; setupOpen = false; $('loadNote').hidden = true; $('bBackCam').hidden = true; $('bLoad').textContent = 'Load cartridge';
+  const m = MODES[pick.mode];
+  dropTakes(cart);
+  cart = {stock: pick.stock, mode: pick.mode, fps: pick.fps,
+    format: pick.format, facing: pick.facing,
+    len: (LENGTHS[pick.format] || {})[pick.len] && !(LENGTHS[pick.format][pick.len][2] && !m.long) ? pick.len : Object.keys(LENGTHS[pick.format])[pick.format === 's16' ? 1 : 0],
+    orient: FORMATS[pick.format].land ? 'landscape' : m.land ? pick.orient : 'portrait', tune: clampT(pick.tune), preset: pick.preset, mirror: true, clips: [], created: Date.now()};
+  facing = pick.facing || 'user';
+  slow = false; clean = false;
+  await save(); render(); startCam(); scrollTo({top: 0, behavior: 'smooth'});
+};
+$('oFlip').onclick = () => { facing = facing === 'user' ? 'environment' : 'user'; if (cart) cart.facing = facing, save(); if (camOK) startCam(); else { render(); toast(facing === 'user' ? 'The shutter now opens the front camera.' : 'The shutter now opens the back camera.'); } };
+$('shut').onclick = () => { if (recStopping) return; if (camOK) { rec ? stopRec() : startRec(); } else $('cam').click(); };
+$('oMirror').onclick = () => { cart.mirror = !cart.mirror; save(); render(); };
+$('oSlow').onclick = () => { slow = !slow; render(); toast(slow ? 'The next take is stretched to quarter speed.' : 'Normal speed.'); };
+$('oClean').onclick = () => { clean = !clean; render(); };
+$('oTune').onclick = () => { const t = $('tune'); t.hidden = !t.hidden; $('oTune').setAttribute('aria-expanded', !t.hidden); if (!t.hidden) { drawTune(); t.scrollIntoView({behavior: 'smooth'}); } };
+
+let discardArmed = 0;
+$('bDiscard').onclick = async () => {
+  if (Date.now() - discardArmed > 3000) { discardArmed = Date.now(); toast('Tap again to discard this roll. It cannot be undone.'); return; }
+  discardArmed = 0; stopCam(); dropTakes(cart); cart = null; await save(); setPreview(null); render(); drawLoad();
+};
+
+async function addTake(file) {
+  if (!file || !cart) return;
+  if (file.size > 1.5e9) return toast('That video is too large.');
+  toast('Reading the take…');
+  let src = null;
+  try {
+    const blob = await normalize(file);
+    src = await openSource(blob);
+    const dur = src.dur;
+    if (!dur) throw new Error('Could not read the length of that video.');
+    const speed = slow && M().slow ? 4 : 1;
+    const left = cap() - used();
+    let frames = Math.max(1, Math.round(dur * cart.fps * speed));
+    let note = 'Take added.';
+    if (frames > left) { frames = left; note = 'The film ran out during this take. Develop the roll to see it.'; }
+    const el = await src.at(Math.min(dur * .3, 1));
+    const sw = src.w(), sh = src.h();
+    const t = document.createElement('canvas'); t.width = 156; t.height = 208;
+    const k = Math.max(156 / sw, 208 / sh);
+    t.getContext('2d').drawImage(el, (156 - sw * k) / 2, (208 - sh * k) / 2, sw * k, sh * k);
+    const clip = {id: Date.now() + Math.random().toString(36).slice(2, 6), blob, frames, speed, dur, thumb: t.toDataURL('image/jpeg', .7)};
+    cart.clips.push(clip); await save(); render(); if (!camOK) setPreview(clip);
+    if (!(await storeTake(clip.id, blob))) toast('Take added for this session only: the browser refused to store it.');
+    toast(note);
+  } catch (e) { toast(e.message || 'That take could not be added.'); }
+  finally { if (src) src.close(); }
+}
+$('cam').onchange = e => { addTake(e.target.files[0]); e.target.value = ''; };
+$('libIn').onchange = e => { addTake(e.target.files[0]); e.target.value = ''; };
+
+// ---------- Develop: offline, frame by frame, constant frame rate ----------
+let cancel = false, outBlob = null;
+const devUI = (state, p, txt) => {
+  $('devTitle').textContent = {run: 'Developing your roll…', done: 'Your reel is ready', fail: 'Development failed'}[state];
+  $('devFill').style.width = (p * 100).toFixed(1) + '%'; $('devText').textContent = txt;
+  $('bCancel').hidden = state !== 'run'; $('bNew').hidden = state !== 'done'; $('bBack').hidden = state === 'run';
+  $('devNote').hidden = state !== 'run';
+};
+async function pickCodec(w, h, fps) {
+  for (const codec of ['avc1.640033', 'avc1.4d0033', 'avc1.42e033', 'avc1.640028', 'avc1.4d0028', 'avc1.42e028']) {
+    try { const r = await VideoEncoder.isConfigSupported({codec, width: w, height: h, bitrate: 40e6, framerate: fps}); if (r.supported) return codec; } catch (e) {}
+  }
+  return null;
+}
+$('bDev').onclick = async () => {
+  if (!cart || !cart.clips.length) return;
+  $('dev').hidden = false; $('player').hidden = true; $('bSave').hidden = true; $('takeList').hidden = true; cancel = false; stopReel();
+  render(); $('dev').scrollIntoView({behavior: 'smooth'});
+  devUI('run', 0, 'Preparing…');
+  stopPreview(); stopRec(); stopCam();
+  const fm = fmtOf(cart), [oa, ob] = fm.out, fps = cart.fps;
+  let [W, H] = cart.orient === 'portrait' ? [oa, ob] : [ob, oa];
+  try {
+    if (!('VideoEncoder' in window) || !window.Mp4Muxer) throw new Error('This browser cannot encode video. Use Safari on iOS 16.4 or later, or a current Chrome.');
+    let codec = await pickCodec(W, H, fps);
+    if (!codec) { W = Math.round(W * 2 / 3 / 16) * 16; H = Math.round(H * 2 / 3 / 16) * 16; codec = await pickCodec(W, H, fps); }   // older devices
+    if (!codec) throw new Error('No H.264 encoder is available in this browser.');
+    const muxer = new Mp4Muxer.Muxer({target: new Mp4Muxer.ArrayBufferTarget(), video: {codec: 'avc', width: W, height: H, frameRate: fps}, fastStart: 'in-memory'});
+    let encErr = null;
+    reelChunks = []; reelMeta = null; reelTakes = []; reelInfo = {W, H, fps};
+    const enc = new VideoEncoder({output: (ch, meta) => {
+      muxer.addVideoChunk(ch, meta);
+      if (meta && meta.decoderConfig && !reelMeta) reelMeta = meta;
+      const data = new Uint8Array(ch.byteLength); ch.copyTo(data);
+      reelChunks.push({data, type: ch.type, timestamp: ch.timestamp, duration: ch.duration || Math.round(1e6 / fps)});
+    }, error: e => encErr = e});
+    // Grain is fine random detail: give the encoder enough bits per pixel to keep it (≈0.6 bit/px).
+    const bitrate = Math.min(50e6, Math.max(16e6, Math.round(W * H * fps * .6)));
+    enc.configure({codec, width: W, height: H, bitrate, framerate: fps, avc: {format: 'avc'}});
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const dev = new Film(cv), total = used(), tn = clampT(cart.tune), SUB = 3;
+    let lost = 0;
+    let g = 0;
+    for (const clip of cart.clips) {
+      if (!(await readable(clip.blob))) { lost++; continue; }
+      let src;
+      try { src = await openSource(clip.blob, clip.dur); }
+      catch (e) { if (/not be found|NotFound|NotReadable/i.test(e.message)) { lost++; continue; } throw e; }
+      const dur = src.dur || clip.dur, step = 1 / (fps * clip.speed);
+      const takeStart = g;
+      for (let i = 0; i < clip.frames; i++) {
+        if (cancel) throw new Error('cancelled');
+        if (encErr) throw encErr;
+        // The shutter is open for (angle/360) of the frame time; light is integrated over it.
+        const open = step * tn.shutter / 360;
+        dev.begin(W, H);
+        for (let j = 0; j < SUB; j++) {
+          const el = await src.at(Math.min(i * step + open * (j + .5) / SUB, Math.max(0, dur - .02)));
+          dev.expose(el, exposeU(g, src.w(), src.h(), W, H, {tune: cart.tune, fmt: fm}), 1 / SUB);
+        }
+        dev.develop(developU(cart.stock, g, W, H, {tune: cart.tune, fmt: fm}));
+        const vf = new VideoFrame(cv, {timestamp: Math.round(g * 1e6 / fps), duration: Math.round(1e6 / fps)});
+        enc.encode(vf, {keyFrame: i === 0 || (g - takeStart) % fps === 0}); vf.close();
+        while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 4));
+        g++;
+        if (g % 3 === 0) devUI('run', g / total, `${Math.round(g / total * 100)}% · frame ${g} of ${total}`);
+      }
+      src.close();
+      if (g > takeStart) reelTakes.push({n: cart.clips.indexOf(clip) + 1, start: takeStart, end: g, thumb: clip.thumb, speed: clip.speed});
+    }
+    if (!g) throw new Error(lost ? 'The takes on this roll were lost by the browser\'s storage. Film them again; new takes are stored more safely.' : 'Nothing to develop.');
+    if (lost) toast(`${lost} lost ${lost === 1 ? 'take was' : 'takes were'} skipped.`);
+    await enc.flush(); enc.close(); muxer.finalize();
+    outBlob = new Blob([muxer.target.buffer], {type: 'video/mp4'});
+    openReel(outBlob);
+    devUI('done', 1, `${g} frames · ${(g / fps).toFixed(1)} s at ${fps} fps · ${(outBlob.size / 1e6).toFixed(1)} MB`);
+    $('bSave').hidden = false;
+    drawTakeList();
+  } catch (e) {
+    if (e.message === 'cancelled') { $('dev').hidden = true; render(); resumeView(); return; }
+    devUI('fail', 0, e.message || String(e));
+  }
+};
+$('bCancel').onclick = () => { cancel = true; };
+// Home: open the roll setup (film stock, mode, frame rate, length).
+$('bHome').onclick = () => {
+  exitFs();
+  if (!$('dev').hidden && $('bCancel').hidden === false) cancel = true;   // developing: cancel, the roll is kept
+  stopReel(); stopRec(); stopPreview(); stopCam();
+  $('dev').hidden = true; $('tune').hidden = true; $('oTune').setAttribute('aria-expanded', 'false');
+  if (cart) {
+    setupOpen = true;
+    Object.assign(pick, {stock: cart.stock, format: cart.format || 's16', mode: cart.mode, fps: cart.fps, len: cart.len, orient: cart.orient, tune: clampT(cart.tune), facing, preset: cart.preset || null});
+    const n = cart.clips.length;
+    $('loadNote').textContent = n
+      ? `Current roll: ${STOCKS[cart.stock].name}, ${n} ${n === 1 ? 'take' : 'takes'}. Loading a new roll replaces it, so develop it first if you want to keep them.`
+      : `Current roll: ${STOCKS[cart.stock].name}, nothing filmed yet. Pick a different film and load it.`;
+    $('loadNote').hidden = false; $('bBackCam').hidden = false;
+  }
+  drawLoad(); render(); scrollTo({top: 0, behavior: 'smooth'});
+};
+$('bBackCam').onclick = () => { closeSetup(); resumeView(); };
+function closeSetup() { setupOpen = false; $('loadNote').hidden = true; $('bBackCam').hidden = true; $('bLoad').textContent = 'Load cartridge'; render(); }
+
+// ---------- Reel player: native player where it works, otherwise decoded frame by frame ----------
+let reel = null, reelTok = 0, reelT = 0, reelPlaying = false;
+const fmtTime = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+function stopReel() { reelTok++; reelPlaying = false; $('bPlay').textContent = 'Play'; }
+async function openReel(blob) {
+  stopReel();
+  if (reel && reel.close) reel.close();
+  reel = null; reelT = 0;
+  $('player').hidden = false;
+  let src;
+  try { src = await openSource(blob); }
+  catch (e) { toast('The reel was made but cannot be shown here: ' + e.message); return; }
+  if (src.video) {                       // the browser's own player works here
+    const v = $('result'); v.src = src.video.src; v.hidden = false; $('reelCv').hidden = true;
+    document.querySelector('.pctl').hidden = true; reel = {close: () => {}}; return;
+  }
+  $('result').hidden = true; $('reelCv').hidden = false; document.querySelector('.pctl').hidden = false;
+  reel = {blob, dur: src.dur, src};
+  await showReelAt(0);
+}
+async function reelSource(t) {          // the decoder only runs forward: reopen when going back
+  if (!reel.src || t < (reel.srcT || 0)) { if (reel.src) reel.src.close(); reel.src = await openSource(reel.blob); }
+  reel.srcT = t;
+  return reel.src;
+}
+function paintReel(el, t) {
+  const c = $('reelCv'), w = el.videoWidth || el.width, h = el.videoHeight || el.height;
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; fitReel(); }
+  c.getContext('2d').drawImage(el, 0, 0);
+  $('scrub').value = reel.dur ? t / reel.dur : 0; $('ptime').textContent = fmtTime(t) + ' / ' + fmtTime(reel.dur);
+}
+async function showReelAt(t) {
+  const tok = ++reelTok;
+  try { const src = await reelSource(t); const el = await src.at(t); if (tok === reelTok) paintReel(el, t); } catch (e) {}
+}
+async function playReel() {
+  if (!reel || !reel.dur) return;
+  const tok = ++reelTok; reelPlaying = true; $('bPlay').textContent = 'Pause';
+  if (reelT >= reel.dur - .05) reelT = 0;
+  let start = performance.now() - reelT * 1000;
+  while (tok === reelTok) {
+    let t = (performance.now() - start) / 1000;
+    if (t >= reel.dur - .02) { reelT = 0; start = performance.now(); t = 0; }   // loop
+    try { const src = await reelSource(t); const el = await src.at(t); if (tok !== reelTok) break; paintReel(el, t); reelT = t; }
+    catch (e) { break; }
+    await new Promise(r => requestAnimationFrame(r));
+  }
+}
+$('bPlay').onclick = () => { if (reelPlaying) { stopReel(); } else playReel(); };
+
+// ---------- Fullscreen viewing ----------
+let fsRot = false;
+function fitReel() {
+  const pl = $('player'); if (!pl.classList.contains('fs')) { for (const el of [$('reelCv'), $('result')]) { el.style.width = el.style.height = el.style.transform = el.style.margin = ''; } return; }
+  const el = $('reelCv').hidden ? $('result') : $('reelCv');
+  const w = el.width || el.videoWidth || 16, h = el.height || el.videoHeight || 9;
+  const bars = [...pl.querySelectorAll('.pctl,.fsbar')].reduce((a, b) => a + (b.hidden ? 0 : b.offsetHeight + 6), 0);
+  const aw = pl.clientWidth - 24, ah = pl.clientHeight - bars - 24;
+  const [bw, bh] = fsRot ? [ah, aw] : [aw, ah];            // rotated: fit into the swapped box
+  const k = Math.min(bw / w, bh / h);
+  el.style.width = Math.floor(w * k) + 'px'; el.style.height = Math.floor(h * k) + 'px';
+  el.style.transform = fsRot ? 'rotate(90deg)' : '';
+  el.style.margin = 'auto 0';   // centred; a rotated reel turns about its centre
+}
+async function enterFs() {
+  const pl = $('player');
+  pl.classList.add('fs'); document.body.classList.add('locked');
+  $('bFs').hidden = true; $('bFsExit').hidden = false;
+  const el = $('reelCv').hidden ? $('result') : $('reelCv');
+  $('bRot').hidden = !((el.width || el.videoWidth) > (el.height || el.videoHeight));   // widescreen reels can be rotated
+  try { if (pl.requestFullscreen) await pl.requestFullscreen(); else if (pl.webkitRequestFullscreen) pl.webkitRequestFullscreen(); } catch (e) {}
+  requestAnimationFrame(fitReel);
+}
+function exitFs() {
+  const pl = $('player');
+  pl.classList.remove('fs'); document.body.classList.remove('locked'); fsRot = false;
+  $('bFs').hidden = false; $('bFsExit').hidden = true; $('bRot').hidden = true;
+  try { if (document.fullscreenElement) document.exitFullscreen(); else if (document.webkitFullscreenElement) document.webkitExitFullscreen(); } catch (e) {}
+  fitReel();
+}
+$('bFs').onclick = () => {
+  const v = $('result');
+  if (!v.hidden && v.webkitEnterFullscreen && !document.fullscreenEnabled) { try { v.webkitEnterFullscreen(); return; } catch (e) {} }   // iPhone native player
+  enterFs();
+};
+$('bFsExit').onclick = exitFs;
+$('bRot').onclick = () => { fsRot = !fsRot; fitReel(); };
+$('reelCv').addEventListener('click', () => { if ($('player').classList.contains('fs')) $('bPlay').click(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('player').classList.contains('fs')) exitFs(); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && $('player').classList.contains('fs')) exitFs(); else fitReel(); });
+addEventListener('resize', () => requestAnimationFrame(fitReel));
+$('scrub').oninput = e => { if (!reel || !reel.dur) return; stopReel(); reelT = +e.target.value * reel.dur; showReelAt(reelT); };
+$('bBack').onclick = () => { exitFs(); stopReel(); $('dev').hidden = true; render(); resumeView(); };
+function resumeView() { startCam(); }
+$('bNew').onclick = async () => { exitFs(); stopReel(); dropTakes(cart); cart = null; await save(); $('dev').hidden = true; setPreview(null); render(); drawLoad(); scrollTo({top: 0}); };
+// ---------- Saving: the full reel or single developed takes ----------
+let reelChunks = [], reelMeta = null, reelTakes = [], reelInfo = null;
+const stamp = () => new Date().toLocaleDateString('sv-SE');
+// Claude's viewer: its download capability. Own web address: the share sheet (iPhone: "Save Video"
+// puts it straight in Photos), else a normal download.
+// Ask for Claude's save feature when it is needed: it may not be ready at page load.
+async function getDownloads() {
+  if (downloads) return downloads;
+  try {
+    if (window.claude && window.claude.use) {
+      downloads = await Promise.race([window.claude.use('downloads'), new Promise(r => setTimeout(() => r(null), 4000))]);
+    }
+  } catch (e) { downloads = null; }
+  return downloads;
+}
+const SAVE_MSG = {
+  declined: 'Not saved: the save was cancelled.',
+  rate_limited: 'A save is already open. Finish it, then try again.',
+  too_large: 'This file is too large to save here.',
+  host_unavailable: 'This app cannot save files. Open the page in Safari or on a computer to save it.',
+};
+let saving = false;
+async function saveBlob(blob, name) {
+  if (saving) return;
+  saving = true;
+  toast('Preparing ' + name + ' (' + (blob.size / 1e6).toFixed(1) + ' MB)…');
+  try {
+    const d = await getDownloads();
+    if (d) {
+      try {
+        await d.save({filename: name, data: blob});
+        toast('Saved. If it went to Files, open it and tap Share → Save Video to put it in Photos.');
+      } catch (e) {
+        toast(SAVE_MSG[e && e.code] || ('Not saved (' + ((e && (e.code || e.message)) || 'unknown reason') + ').'));
+      }
+      return;
+    }
+    // Own web address: the share sheet (iPhone: "Save Video" goes straight to Photos), else a normal download.
+    const file = new File([blob], name, {type: 'video/mp4'});
+    if (navigator.canShare && navigator.canShare({files: [file]})) {
+      try { await navigator.share({files: [file]}); return; }
+      catch (e) { if (e.name === 'AbortError') { toast('Not saved: the save was cancelled.'); return; } }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast('Download started. If nothing appears, this view does not allow saving: open Reel16 from its own web address.');
+  } finally { saving = false; }
+}
+// Cut one take out of the encoded reel: it starts on a keyframe, so no re-encoding is needed.
+function takeBlob(t) {
+  const {W, H, fps} = reelInfo, t0 = Math.round(t.start * 1e6 / fps), t1 = Math.round(t.end * 1e6 / fps);
+  const m = new Mp4Muxer.Muxer({target: new Mp4Muxer.ArrayBufferTarget(), video: {codec: 'avc', width: W, height: H, frameRate: fps}, fastStart: 'in-memory'});
+  let first = true;
+  for (const c of reelChunks) {
+    if (c.timestamp < t0 || c.timestamp >= t1) continue;
+    m.addVideoChunkRaw(c.data, c.type, c.timestamp - t0, c.duration, first ? reelMeta : undefined);
+    first = false;
+  }
+  m.finalize();
+  return new Blob([m.target.buffer], {type: 'video/mp4'});
+}
+function drawTakeList() {
+  const fps = reelInfo ? reelInfo.fps : 24;
+  $('takeList').hidden = !reelTakes.length;
+  $('takeRows').innerHTML = `<div class="trow"><img alt="" src="${reelTakes[0] ? reelTakes[0].thumb || '' : ''}"><div><b>Full reel</b><small>${reelTakes.length} ${reelTakes.length === 1 ? 'take' : 'takes'}</small></div><button class="ghost" data-full="1">Play</button><span></span></div>` + reelTakes.map((t, i) => `<div class="trow"><img alt="" src="${t.thumb || ''}">
+    <div><b>Take ${t.n}</b><small>${((t.end - t.start) / fps).toFixed(1)} s${t.speed > 1 ? ' · ¼× slow motion' : ''}</small></div>
+    <button class="ghost" data-play="${i}">Play</button><button class="ghost" data-save="${i}">Save</button></div>`).join('');
+}
+$('takeRows').onclick = async e => {
+  const b = e.target.closest('button'); if (!b || !reelInfo) return;
+  if (b.dataset.full) { if (outBlob) { openReel(outBlob); $('player').scrollIntoView({behavior: 'smooth'}); } return; }
+  const t = reelTakes[+(b.dataset.play ?? b.dataset.save)]; if (!t) return;
+  let blob;
+  try { blob = takeBlob(t); } catch (err) { return toast('That take could not be cut: ' + err.message); }
+  if (b.dataset.save !== undefined) saveBlob(blob, `reel16-${stamp()}-take${t.n}.mp4`);
+  else { openReel(blob); $('player').scrollIntoView({behavior: 'smooth'}); toast(`Playing take ${t.n}. Tap Save full reel for the whole roll.`); }
+};
+$('bSave').onclick = () => { if (outBlob) saveBlob(outBlob, `reel16-${stamp()}.mp4`); };
+
+// ---------- Boot ----------
+let downloads = null;
+if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
+drawLoad(); render();
+DB.get('cart').then(async c => {
+  if (!(c && Array.isArray(c.clips) && STOCKS[c.stock] && MODES[c.mode])) { render(); return; }
+  c.tune = clampT(c.tune || TUNE0); if (!FORMATS[c.format]) c.format = 's16'; if (c.facing) facing = c.facing;
+  const kept = []; let lost = 0;
+  for (const k of c.clips) {
+    const rec = await DB.get('clip:' + k.id);
+    if (rec && rec.buf && rec.buf.byteLength) { k.blob = new Blob([rec.buf], {type: rec.type || 'video/mp4'}); kept.push(k); continue; }
+    if (await readable(k.blob)) {                       // older roll: move the take to the safer storage
+      k.blob = new Blob([await k.blob.arrayBuffer()], {type: k.blob.type || 'video/mp4'});
+      await storeTake(k.id, k.blob); kept.push(k); continue;
+    }
+    lost++;
+  }
+  c.clips = kept; cart = c; await save(); render(); startCam();
+  if (lost) toast(`${lost} ${lost === 1 ? 'take' : 'takes'} on this roll could not be recovered from the browser's storage and ${lost === 1 ? 'was' : 'were'} removed.`);
+});
+}
+</script>
+</body>
+</html>
